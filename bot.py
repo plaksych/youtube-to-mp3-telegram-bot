@@ -120,10 +120,18 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 file_size_mb = os.path.getsize(mp3_path) / (1024 * 1024)
                 if file_size_mb > 50:
                     await status_msg.edit_text(
-                        f"⚠️ Размер аудиофайла ({file_size_mb:.1f} MB) превышает лимит Telegram для ботов (50 MB).\n"
+                        f"⚠️ Размер аудиофайла ({file_size_mb:.1f} MB) превышает лимит Telegram для ботов (50 MB) даже после сжатия.\n"
                         "Попробуйте отправить видео меньшей длины."
                     )
                     return
+
+                # Build caption with compression details if applicable
+                caption = f"🎵 {title}\n👤 Исполнитель: {artist}"
+                if result.get("compressed"):
+                    orig_sz = result["original_size_mb"]
+                    new_sz = result["new_size_mb"]
+                    bitrate = result["bitrate_kbps"]
+                    caption += f"\n\n⚠️ Файл сжат с {orig_sz:.1f} MB до {new_sz:.1f} MB (битрейт: {bitrate} kbps) для прохождения лимита Telegram."
 
                 await update.message.reply_audio(
                     audio=audio_file,
@@ -131,7 +139,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                     performer=artist,
                     duration=duration,
                     thumbnail=thumb_file,
-                    caption=f"🎵 {title}\n👤 Исполнитель: {artist}"
+                    caption=caption
                 )
             finally:
                 if thumb_file:

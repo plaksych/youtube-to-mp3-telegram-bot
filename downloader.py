@@ -1,4 +1,7 @@
 import os
+import sys
+import shutil
+import subprocess
 import requests
 import logging
 import yt_dlp
@@ -104,6 +107,59 @@ def download_audio(url: str) -> dict[str, Any]:
         if not filepath or not os.path.exists(filepath):
             raise Exception("Downloaded MP3 file path could not be resolved or file does not exist.")
             
+        # Handle compression if size exceeds Telegram limit of 50MB
+        file_size_bytes = os.path.getsize(filepath)
+        MAX_SIZE_BYTES = 50 * 1024 * 1024
+        SAFETY_LIMIT_BYTES = 48 * 1024 * 1024
+        
+        compressed = False
+        original_size_mb = file_size_bytes / (1024 * 1024)
+        new_size_mb = original_size_mb
+        target_bitrate_kbps = 192
+        
+        if file_size_bytes > MAX_SIZE_BYTES:
+            if duration > 0:
+                # Calculate target bitrate to fit safety limit
+                target_bitrate_kbps = int((8 * SAFETY_LIMIT_BYTES) / (duration * 1000))
+                target_bitrate_kbps = max(32, min(160, target_bitrate_kbps))
+                
+                # Get FFmpeg path
+                ext = ".exe" if sys.platform == "win32" else ""
+                if available and ffmpeg_dir:
+                    ffmpeg_exe = str(ffmpeg_dir / f"ffmpeg{ext}")
+                else:
+                    ffmpeg_exe = shutil.which("ffmpeg") or f"ffmpeg{ext}"
+                    
+                logger.info(f"File size ({original_size_mb:.1f} MB) exceeds 50MB limit. Re-encoding with FFmpeg to {target_bitrate_kbps} kbps...")
+                
+                compressed_filepath = Path(filepath).with_name(f"compressed_{Path(filepath).name}")
+                try:
+                    cmd = [
+                        ffmpeg_exe,
+                        '-y',
+                        '-i', str(filepath),
+                        '-codec:a', 'libmp3lame',
+                        '-b:a', f'{target_bitrate_kbps}k',
+                        str(compressed_filepath)
+                    ]
+                    subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+                    
+                    if compressed_filepath.exists():
+                        os.remove(filepath)
+                        os.rename(compressed_filepath, filepath)
+                        compressed = True
+                        new_size_mb = os.path.getsize(filepath) / (1024 * 1024)
+                        logger.info(f"Compressed audio from {original_size_mb:.1f} MB to {new_size_mb:.1f} MB")
+                except Exception as ex:
+                    logger.error(f"Error compressing MP3: {ex}")
+                    if compressed_filepath.exists():
+                        try:
+                            os.remove(compressed_filepath)
+                        except Exception:
+                            pass
+            else:
+                logger.warning("File is over 50MB but duration is 0. Cannot compute target bitrate. Compression skipped.")
+                
         # Handle thumbnail download for Telegram cover
         thumbnail_path = None
         thumbnail_url = info.get("thumbnail")
@@ -124,5 +180,9 @@ def download_audio(url: str) -> dict[str, Any]:
             "title": title,
             "duration": duration,
             "artist": artist,
-            "thumbnail_path": thumbnail_path
+            "thumbnail_path": thumbnail_path,
+            "compressed": compressed,
+            "original_size_mb": original_size_mb,
+            "new_size_mb": new_size_mb,
+            "bitrate_kbps": target_bitrate_kbps
         }
