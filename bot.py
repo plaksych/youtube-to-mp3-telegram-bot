@@ -12,6 +12,7 @@ from telegram.ext import (
     filters,
     ContextTypes,
 )
+from telegram.request import HTTPXRequest
 
 import config
 import ffmpeg_setup
@@ -186,8 +187,21 @@ def main() -> None:
 
     logger.info("Initializing Telegram Bot...")
     
+    # Configure request timeouts to handle large audio file uploads (e.g. 50MB)
+    request_config = HTTPXRequest(
+        connect_timeout=60.0,
+        read_timeout=60.0,
+        write_timeout=180.0,  # 3 minutes write (upload) timeout
+        pool_timeout=60.0
+    )
+    
     # Create application
-    application = Application.builder().token(config.TELEGRAM_BOT_TOKEN).build()
+    application = (
+        Application.builder()
+        .token(config.TELEGRAM_BOT_TOKEN)
+        .request(request_config)
+        .build()
+    )
 
     # Register command handlers
     application.add_handler(CommandHandler("start", start_command))
