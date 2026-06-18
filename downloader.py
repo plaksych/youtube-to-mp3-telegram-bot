@@ -50,6 +50,12 @@ def download_audio(url: str) -> dict[str, Any]:
         # Cookies: reads Netscape cookies file path from .env (defaults to cookies.txt)
         'cookiefile': str(config.YT_COOKIES_PATH) if (config.YT_COOKIES_PATH and config.YT_COOKIES_PATH.exists()) else None,
         # -----------------------------------------------------------------
+        
+        # JS Runtimes configuration for resolving YouTube challenges
+        'js_runtimes': {
+            'deno': {},
+            'node': {},
+        },
     }
     
     # Configure custom FFmpeg location if it's downloaded locally
