@@ -140,7 +140,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                     performer=artist,
                     duration=duration,
                     thumbnail=thumb_file,
-                    caption=caption
+                    caption=caption,
+                    write_timeout=300,  # 5 minutes upload timeout
+                    read_timeout=60
                 )
             finally:
                 if thumb_file:
